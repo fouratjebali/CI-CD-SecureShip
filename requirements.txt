@@ -8,3 +8,5 @@ pytest==7.4.0
 httpx==0.24.1
 hvac==2.1.0
 python-dotenv==1.0.0
+SQLAlchemy==2.0.50
+psycopg[binary]==3.3.10

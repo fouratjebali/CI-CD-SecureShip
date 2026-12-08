@@ -1,69 +1,73 @@
+from contextlib import asynccontextmanager
+
 from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+
+from app import database
+from app.config import get_settings
+from app.models import Task, TaskCreate
+
+
 load_dotenv()
 
-from fastapi import FastAPI, HTTPException
-from app.models import Task, TaskCreate
-from app.database import init_db, get_connection, get_task_by_title_unsafe
-from app.config import get_settings
 
-app = FastAPI(title="SecureShip Task API")
+@asynccontextmanager
+async def lifespan(app):
+    get_settings()
+    database.init_db()
+    yield
 
-@app.on_event("startup")
-def startup():
-    settings = get_settings()   
-    print(f"Secrets loaded from Vault — DB connected")
-    init_db()
+
+app = FastAPI(title="SecureShip Task API", lifespan=lifespan)
+
 
 @app.get("/")
 def root():
     return {"status": "ok", "app": "SecureShip"}
 
-@app.get("/tasks")
+
+@app.get("/health/ready")
+def ready():
+    try:
+        database.database_ready()
+    except Exception:
+        raise HTTPException(status_code=503, detail="Database unavailable") from None
+    return {"status": "ready"}
+
+
+@app.get("/tasks", response_model=list[Task])
 def list_tasks():
-    conn = get_connection()
-    tasks = conn.execute("SELECT * FROM tasks").fetchall()
-    conn.close()
-    return [dict(t) for t in tasks]
+    return database.list_tasks()
 
-@app.post("/tasks", status_code=201)
+
+@app.post("/tasks", status_code=201, response_model=Task)
 def create_task(task: TaskCreate):
-    conn = get_connection()
-    cursor = conn.execute(
-        "INSERT INTO tasks (title, description, done) VALUES (?, ?, 0)",
-        (task.title, task.description)
-    )
-    conn.commit()
-    task_id = cursor.lastrowid
-    conn.close()
-    return {"id": task_id, **task.dict()}
+    return database.create_task(task.title, task.description)
 
-@app.get("/tasks/search")
+
+@app.get("/tasks/search", response_model=list[Task])
 def search_task(title: str):
-    # Uses the unsafe function on purpose
-    results = get_task_by_title_unsafe(title)
-    return [dict(r) for r in results]
+    return database.get_task_by_title_safe(title)
 
-@app.get("/tasks/{task_id}")
+
+@app.get("/tasks/{task_id}", response_model=Task)
 def get_task(task_id: int):
-    conn = get_connection()
-    task = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
-    conn.close()
-    if not task:
+    task = database.get_task(task_id)
+    if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
-    return dict(task)
+    return task
 
-@app.put("/tasks/{task_id}/done")
+
+@app.put("/tasks/{task_id}/done", response_model=Task)
 def complete_task(task_id: int):
-    conn = get_connection()
-    conn.execute("UPDATE tasks SET done = 1 WHERE id = ?", (task_id,))
-    conn.commit()
-    conn.close()
-    return {"message": "Task marked as done"}
+    task = database.complete_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task
+
 
 @app.delete("/tasks/{task_id}")
 def delete_task(task_id: int):
-    conn = get_connection()
-    conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
-    conn.commit()
-    conn.close()
+    if not database.delete_task(task_id):
+        raise HTTPException(status_code=404, detail="Task not found")
     return {"message": "Task deleted"}

@@ -1,5 +1,6 @@
 import os
 import hvac
+from sqlalchemy.engine import make_url
 from functools import lru_cache
 
 
@@ -48,6 +49,10 @@ class Settings:
     def __init__(self):
         secrets = _load_secrets()
         self.DATABASE_URL: str = secrets["db"]["url"]
+        if os.environ.get("DATABASE_HOST"):
+            self.DATABASE_URL = make_url(self.DATABASE_URL).set(
+                host=os.environ["DATABASE_HOST"]
+            ).render_as_string(hide_password=False)
         self.SECRET_KEY: str = secrets["app"]["secret_key"]
         self.JWT_ALGORITHM: str = secrets["app"]["jwt_algorithm"]
         self.JWT_EXPIRE_MINUTES: int = int(secrets["app"]["jwt_expire_minutes"])
