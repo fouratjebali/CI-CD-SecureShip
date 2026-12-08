@@ -77,14 +77,14 @@ Après les tests, cinq jobs s'exécutent en parallèle :
 | Contrôle | Outils |
 | --- | --- |
 | Analyse du code | SonarQube et Semgrep |
-| Dépendances | OWASP Dependency-Check |
+| Dépendances | pip-audit |
 | Image Docker | Trivy |
 | Configuration d'infrastructure | Checkov |
 | Secrets dans Git | Gitleaks et TruffleHog |
 
-Le job final attend la réussite de ces jobs. Semgrep est configuré pour laisser continuer le pipeline en cas d'échec. Le workflow s'arrête à ce contrôle : aucun déploiement automatique n'est implémenté.
+Le job final exige la réussite de tous les tests et contrôles, y compris Semgrep. Le workflow s'arrête à ce contrôle : aucun déploiement automatique n'est encore implémenté.
 
-Configurer les secrets GitHub `VAULT_ADDR`, `VAULT_ROLE_ID`, `VAULT_SECRET_ID`, `SONAR_HOST_URL` et `SONAR_TOKEN`. Vault et SonarQube doivent être accessibles depuis le runner ; une adresse `localhost` sur votre machine ne suffit pas. Pour essayer SonarQube en local :
+La CI démarre ses propres instances temporaires de Vault et SonarQube : aucun secret de serveur externe n'est nécessaire. Pour essayer SonarQube en local :
 
 ```bash
 docker compose -f docker-compose.sonar.yml up -d
@@ -94,8 +94,6 @@ SonarQube est alors disponible sur http://localhost:9000.
 
 ## Points à terminer
 
-- Corriger la tabulation devant `run` dans l'étape Vault du workflow : elle rend le YAML invalide.
-- Fournir les variables Vault à l'étape pytest ; elles sont actuellement limitées à l'étape qui récupère les secrets.
 - Préparer le chart Helm avant déploiement : image disponible sur le cluster, Vault accessible, identifiants AppRole renseignés et stockage SQLite inscriptible. Le chart active actuellement un système de fichiers en lecture seule sans volume de données.
 
 ArgoCD et Prometheus/Grafana ne sont pas encore implémentés dans ce dépôt.

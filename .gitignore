@@ -12,3 +12,9 @@ dist/
 .DS_Store
 reports/*.html
 reports/*.pdf
+.tools/
+.pytest_cache/
+.coverage
+coverage.xml
+reports/
+.ruff_cache/
