@@ -13,7 +13,11 @@ def main():
     root = Path(__file__).resolve().parents[1]
     config = root / ".tools/local-access.conf"
     config.parent.mkdir(exist_ok=True)
-    config.write_text((root / "infra/local/nginx.conf").read_text().replace("SECURESHIP_NODE", args.cluster + "-control-plane"), encoding="utf-8")
+    node = json.loads(subprocess.check_output(["docker", "inspect", args.cluster + "-control-plane"], text=True))[0]
+    address = node["NetworkSettings"]["Networks"]["kind"]["IPAddress"]
+    if not address:
+        raise RuntimeError("The local access proxy requires the node IPv4 address")
+    config.write_text((root / "infra/local/nginx.conf").read_text().replace("SECURESHIP_NODE", address), encoding="utf-8")
     name = "secureship-local-access"
     existing = subprocess.run(["docker", "inspect", name], text=True, capture_output=True)
     if existing.returncode == 0:

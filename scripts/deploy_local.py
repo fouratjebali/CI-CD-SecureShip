@@ -2,10 +2,13 @@
 
 import argparse
 import json
+import ipaddress
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
+from urllib.request import urlopen
 
 from cluster_tools import chart_path, helm_command, kubectl_command
 
@@ -45,12 +48,15 @@ def main():
     history = subprocess.run([*helm, "history", "secureship", "-o", "json"], text=True, capture_output=True)
     previous = json.loads(history.stdout)[-1]["revision"] if history.returncode == 0 else None
     credentials_revision = run([*kubectl, "get", "secret", "vault-approle", "-o", "jsonpath={.metadata.resourceVersion}"], capture_output=True).stdout.strip()
+    network = json.loads(run(["docker", "network", "inspect", "kind"], capture_output=True).stdout)[0]
+    local_cidr = next(entry["Subnet"] for entry in network["IPAM"]["Config"] if ipaddress.ip_network(entry["Subnet"]).version == 4)
     run([
         *helm, "upgrade", "--install", "secureship", chart_path(args.cluster, root / "infra/k8s/secureship"),
         "--set-string", "image.repository=" + repository,
         "--set-string", "image.digest=" + digest,
         "--set-string", "vault.credentialsRevision=" + credentials_revision,
         "--set", "service.type=NodePort", "--set", "service.nodePort=30800",
+        "--set-string", "networkPolicy.ingressCIDRs[0]=" + local_cidr,
         "--atomic", "--wait", "--timeout", "180s",
     ])
     try:
@@ -58,6 +64,10 @@ def main():
         run([
             *kubectl, "exec", "-i", "deployment/secureship", "--", "python", "-",
         ], input=(root / "scripts/smoke_test.py").read_text())
+        run([sys.executable, str(root / "scripts/local_access.py"), "--cluster", args.cluster])
+        with urlopen("http://127.0.0.1:8000/health/ready", timeout=5) as response:
+            if response.status != 200:
+                raise RuntimeError("Local API access failed after deployment")
     except Exception:
         if previous:
             run([*helm, "rollback", "secureship", str(previous), "--wait", "--timeout", "180s"])

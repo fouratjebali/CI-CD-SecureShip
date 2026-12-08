@@ -11,6 +11,9 @@ service:
   port: 8000
   nodePort: 30800
 
+networkPolicy:
+  ingressCIDRs: []
+
 resources:
   limits:
     cpu: "500m"

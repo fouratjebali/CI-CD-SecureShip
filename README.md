@@ -73,6 +73,7 @@ python scripts/verify_policies.py
 python scripts/verify_runtime.py
 python scripts/local_access.py
 python scripts/verify_monitoring.py
+python scripts/verify_network.py
 ```
 
 | Service | Adresse locale | Accès |
@@ -89,6 +90,6 @@ Pour automatiser les déploiements, enregistrer un runner GitHub Actions Windows
 
 Vault reste en mode développement : ses secrets sont perdus à son redémarrage et les Secret IDs expirent après 24 heures. Relancer le setup puis le déploiement. PostgreSQL conserve ses données dans un volume ; aucune sauvegarde automatique n'est configurée.
 
-Les NetworkPolicies nécessitent un CNI compatible ; le réseau kindnet fourni par défaut ne les applique pas. ArgoCD et une configuration Vault persistante avec TLS restent des évolutions possibles.
+La règle réseau autorise les namespaces applicatifs et de supervision, ainsi que le réseau Docker local identifié au déploiement. Son application dépend du CNI du cluster. ArgoCD et une configuration Vault persistante avec TLS restent des évolutions possibles.
 
 Si un antivirus intercepte le certificat Kubernetes sous Windows, utiliser `$env:SECURESHIP_DOCKER_KUBE='1'` et `scripts/start_runner.ps1 -DockerKube`. Les outils parlent alors à l'API vérifiée depuis le nœud Docker. Pour une autorité HTTPS locale, Docker accepte `--secret id=pip_ca,src=<bundle.pem>` lors du build. Les fichiers `.env` et `.tools/` sont ignorés par Git.
