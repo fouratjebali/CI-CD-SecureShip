@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   unit-tests:
-    name: Tests with ephemeral Vault
+    name: Tests with ephemeral Vault and PostgreSQL
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -29,14 +29,14 @@ jobs:
       - name: Start a disposable Vault and create AppRole credentials
         run: python scripts/ci_vault.py
       - name: Run tests
-        run: python -m pytest --cov=app --cov-report=xml tests/ -v --tb=short
+        run: python -m pytest --cov=app --cov-report=xml --cov-fail-under=85 tests/ -v --tb=short
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: coverage.xml
       - name: Remove disposable Vault
         if: always()
-        run: docker rm -f secureship-ci-vault || true
+        run: docker rm -f secureship-ci-vault secureship-ci-postgres || true
 
   sast:
     name: SAST (Semgrep)
