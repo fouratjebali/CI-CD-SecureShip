@@ -13,6 +13,7 @@ spec:
       match:
         resources:
           kinds: [Pod]
+          namespaces: [secureship]
       validate:
         message: "CPU and memory limits are required on all containers."
         pattern:
@@ -20,5 +21,8 @@ spec:
             containers:
               - resources:
                   limits:
+                    cpu: "?*"
+                    memory: "?*"
+                  requests:
                     cpu: "?*"
                     memory: "?*"

@@ -3,7 +3,7 @@ customRules:
     - rule: Shell spawned in SecureShip container
       desc: >
         A shell was opened inside the SecureShip pod.
-        This is unexpected and likely indicates a container escape attempt.
+        Investigate unexpected interactive access to the application container.
       condition: >
         spawned_process and container
         and container.name = "secureship"
@@ -18,11 +18,11 @@ customRules:
     - rule: Unexpected outbound connection from SecureShip
       desc: >
         SecureShip made a network connection to an unexpected destination.
-        Expected destinations are Vault (8200) and PostgreSQL (5432) only.
+        Expected destinations are Vault, PostgreSQL, DNS and the local API.
       condition: >
         outbound and container
         and container.name = "secureship"
-        and not fd.sport in (8200, 5432, 8000)
+        and not fd.rport in (8200, 5432, 8000, 53)
       output: >
         Unexpected outbound from SecureShip
         (user=%user.name dest=%fd.rip:%fd.rport container=%container.name)

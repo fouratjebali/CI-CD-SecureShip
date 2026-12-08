@@ -13,6 +13,8 @@ spec:
       app: {{ .Release.Name }}
   template:
     metadata:
+      annotations:
+        secureship.io/credentials-revision: {{ .Values.vault.credentialsRevision | quote }}
       labels:
         app: {{ .Release.Name }}
     spec:

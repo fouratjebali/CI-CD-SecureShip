@@ -16,6 +16,14 @@ from bootstrap_vault import bootstrap
 from cluster_tools import in_node, kubectl_command
 
 
+def save_api_access(credentials, root):
+    tools = Path(os.environ.get("SECURESHIP_LOCAL_TOOLS", root / ".tools"))
+    tools.mkdir(parents=True, exist_ok=True)
+    path = tools / "kubernetes.env"
+    path.write_text("SECURESHIP_API_KEY=" + credentials["SECURESHIP_API_KEY"] + "\n", encoding="utf-8")
+    path.chmod(0o600)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cluster", default="secureship")
@@ -60,6 +68,7 @@ def main():
             "python", "/scripts/bootstrap_vault.py",
         ], input=json.dumps({"vault_addr": "http://" + address + ":8200", "vault_token": values["vault-token"], "database_url": database_url}), text=True, capture_output=True, check=True)
         credentials = json.loads(result.stdout)
+        save_api_access(credentials, root)
         run("apply", "-f", "-", input=json.dumps({
             "apiVersion": "v1", "kind": "Secret", "type": "Opaque",
             "metadata": {"name": "vault-approle", "namespace": "secureship"},
@@ -89,6 +98,7 @@ def main():
                 host="secureship-postgres.secureship-system.svc.cluster.local", port=5432, database="tasks",
             ).render_as_string(hide_password=False)
             credentials = bootstrap(client, url)
+            save_api_access(credentials, root)
             run("apply", "-f", "-", input=json.dumps({
                 "apiVersion": "v1", "kind": "Secret", "type": "Opaque",
                 "metadata": {"name": "vault-approle", "namespace": "secureship"},

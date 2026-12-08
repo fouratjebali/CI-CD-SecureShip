@@ -1,0 +1,14 @@
+{
+  "uid": "secureship",
+  "title": "SecureShip API",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+    {"id": 1, "title": "Requests per second", "type": "timeseries", "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "targets": [{"refId": "A", "expr": "sum by (route) (rate(secureship_http_requests_total[5m]))", "legendFormat": "{{route}}"}]},
+    {"id": 2, "title": "95th percentile latency", "type": "timeseries", "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "s"}}, "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(secureship_http_request_duration_seconds_bucket[5m])))"}]},
+    {"id": 3, "title": "HTTP status codes", "type": "timeseries", "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "targets": [{"refId": "A", "expr": "sum by (status) (rate(secureship_http_requests_total[5m]))", "legendFormat": "{{status}}"}]},
+    {"id": 4, "title": "Healthy API replicas", "type": "stat", "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "targets": [{"refId": "A", "expr": "sum(up{namespace=\"secureship\",service=\"secureship\"})", "instant": true}]}
+  ]
+}

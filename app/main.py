@@ -7,6 +7,9 @@ from app import database
 from app.config import get_settings
 from app.models import Task, TaskCreate
 from app.security import require_api_key
+from app.metrics import MetricsMiddleware
+from fastapi.responses import Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 
 load_dotenv()
@@ -20,12 +23,18 @@ async def lifespan(app):
 
 
 app = FastAPI(title="SecureShip Task API", lifespan=lifespan)
+app.add_middleware(MetricsMiddleware)
 router = APIRouter(prefix="/tasks", dependencies=[Depends(require_api_key)])
 
 
 @app.get("/")
 def root():
     return {"status": "ok", "app": "SecureShip"}
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
 
 
 @app.get("/health/ready")

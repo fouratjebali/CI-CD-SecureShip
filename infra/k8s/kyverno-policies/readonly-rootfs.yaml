@@ -13,6 +13,7 @@ spec:
       match:
         resources:
           kinds: [Pod]
+          namespaces: [secureship]
       validate:
         message: "readOnlyRootFilesystem must be true."
         pattern:

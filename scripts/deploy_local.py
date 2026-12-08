@@ -43,10 +43,13 @@ def main():
     run(["docker", "exec", node, "ctr", "-n", "k8s.io", "images", "tag", "--force", imported[0], canonical_repository + "@" + digest])
     history = subprocess.run([*helm, "history", "secureship", "-o", "json"], text=True, capture_output=True)
     previous = json.loads(history.stdout)[-1]["revision"] if history.returncode == 0 else None
+    credentials_revision = run([*kubectl, "get", "secret", "vault-approle", "-o", "jsonpath={.metadata.resourceVersion}"], capture_output=True).stdout.strip()
     run([
         *helm, "upgrade", "--install", "secureship", chart_path(args.cluster, root / "infra/k8s/secureship"),
         "--set-string", "image.repository=" + repository,
         "--set-string", "image.digest=" + digest,
+        "--set-string", "vault.credentialsRevision=" + credentials_revision,
+        "--set", "service.type=NodePort", "--set", "service.nodePort=30800",
         "--atomic", "--wait", "--timeout", "180s",
     ])
     try:

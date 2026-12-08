@@ -42,7 +42,7 @@ def main():
         time.sleep(2)
     else:
         raise RuntimeError("Disposable SonarQube did not become ready")
-    password = secrets.token_urlsafe(32)
+    password = "Aa1!" + secrets.token_urlsafe(32)
     print(f"::add-mask::{password}")
     api("/api/users/change_password", "admin:admin", login="admin", previousPassword="admin", password=password)
     credentials = "admin:" + password

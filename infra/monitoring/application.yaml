@@ -1,0 +1,37 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: secureship
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [secureship]
+  selector:
+    matchLabels:
+      app: secureship
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: secureship
+  namespace: monitoring
+spec:
+  groups:
+    - name: secureship
+      rules:
+        - alert: SecureShipUnavailable
+          expr: sum(up{namespace="secureship",service="secureship"}) < 1 or absent(up{namespace="secureship",service="secureship"})
+          for: 2m
+          labels: {severity: critical}
+          annotations:
+            summary: No SecureShip API replica can be scraped
+        - alert: SecureShipServerErrors
+          expr: sum(rate(secureship_http_requests_total{status=~"5.."}[5m])) > 0.05
+          for: 2m
+          labels: {severity: warning}
+          annotations:
+            summary: SecureShip is returning server errors

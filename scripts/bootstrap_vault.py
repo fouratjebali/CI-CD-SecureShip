@@ -13,10 +13,11 @@ def bootstrap(client, database_url):
         )["data"]["data"]
     except hvac.exceptions.InvalidPath:
         app_secrets = {}
+    api_key = app_secrets.get("api_key") or secrets.token_urlsafe(32)
     for path, data in {
         "secureship/db": {"url": database_url},
         "secureship/app": {
-            "api_key": app_secrets.get("api_key") or secrets.token_urlsafe(32),
+            "api_key": api_key,
         },
     }.items():
         client.secrets.kv.v2.create_or_update_secret(path=path, secret=data)
@@ -35,7 +36,7 @@ def bootstrap(client, database_url):
     )
     role_id = client.auth.approle.read_role_id("secureship-app")["data"]["role_id"]
     secret_id = client.auth.approle.generate_secret_id("secureship-app")["data"]["secret_id"]
-    return {"VAULT_ROLE_ID": role_id, "VAULT_SECRET_ID": secret_id}
+    return {"VAULT_ROLE_ID": role_id, "VAULT_SECRET_ID": secret_id, "SECURESHIP_API_KEY": api_key}
 
 
 if __name__ == "__main__":

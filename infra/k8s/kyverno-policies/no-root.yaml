@@ -13,9 +13,11 @@ spec:
       match:
         resources:
           kinds: [Pod]
+          namespaces: [secureship]
       validate:
         message: "Running as root is not allowed. Set runAsNonRoot: true."
         pattern:
           spec:
             securityContext:
               runAsNonRoot: true
+              runAsUser: ">=10000"

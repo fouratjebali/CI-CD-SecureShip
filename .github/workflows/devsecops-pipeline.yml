@@ -215,7 +215,8 @@ jobs:
           docker load -i secureship-image.tar
           docker tag secureship-app:${{ github.sha }} "$IMAGE"
           docker push "$IMAGE"
-          DIGEST_REF=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          DIGEST_REF=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE" | jq -r --arg repo "${IMAGE%:*}@" '.[] | select(startswith($repo))')
+          test -n "$DIGEST_REF"
           echo "image=$DIGEST_REF" >> "$GITHUB_OUTPUT"
 
   deploy-local:
@@ -251,6 +252,11 @@ jobs:
           IMAGE: ${{ needs.publish.outputs.image }}
         run: |
           $env:PATH = "$env:SECURESHIP_LOCAL_TOOLS;$env:PATH"
+          $dockerEndpoint = docker context inspect --format '{{.Endpoints.docker.Host}}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:DOCKER_HOST = $dockerEndpoint
+          $env:DOCKER_CONFIG = Join-Path $env:RUNNER_TEMP 'secureship-registry'
+          New-Item -ItemType Directory -Path $env:DOCKER_CONFIG -Force | Out-Null
           $env:REGISTRY_TOKEN | docker login ghcr.io --username $env:REGISTRY_USER --password-stdin
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           try {
