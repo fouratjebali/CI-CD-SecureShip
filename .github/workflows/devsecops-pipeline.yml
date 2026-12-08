@@ -96,9 +96,16 @@ jobs:
     name: Image scan (Trivy)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t secureship-app:${{ github.sha }} .
+      - name: Build image
+        id: image
+        run: |
+          docker buildx build --load --provenance=false --sbom=false \
+            --metadata-file image-metadata.json -t secureship-app:${{ github.sha }} .
+          echo "digest=$(jq -r '."containerimage.digest"' image-metadata.json)" >> "$GITHUB_OUTPUT"
       - name: Scan image
         run: |
           mkdir -p reports
@@ -111,11 +118,20 @@ jobs:
         with:
           name: trivy-report
           path: reports/trivy.json
+      - name: Save the image that passed the scan
+        run: docker save -o secureship-image.tar secureship-app:${{ github.sha }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-image
+          path: secureship-image.tar
+          compression-level: 0
+          retention-days: 2
 
   iac-scan:
     name: Helm and infrastructure checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: image-scan
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
@@ -125,7 +141,8 @@ jobs:
         run: |
           helm lint infra/k8s/secureship
           mkdir -p reports/rendered
-          helm template secureship infra/k8s/secureship > reports/rendered/application.yaml
+          helm template secureship infra/k8s/secureship --namespace secureship \
+            --set-string image.digest=${{ needs.image-scan.outputs.digest }} > reports/rendered/application.yaml
       - name: Check rendered manifests and Dockerfile
         run: |
           docker run --rm -v "$PWD:/src" -w /src bridgecrew/checkov:3.4.14 \
@@ -168,3 +185,82 @@ jobs:
               raise SystemExit('Required checks failed or skipped: ' + ', '.join(failed))
           print('All tests and security checks passed.')
           PY
+
+  publish:
+    name: Publish immutable image
+    needs: security-gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tested-image
+      - name: Publish the exact image that was scanned
+        id: push
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/secureship-app:${{ github.sha }}
+        run: |
+          docker load -i secureship-image.tar
+          docker tag secureship-app:${{ github.sha }} "$IMAGE"
+          docker push "$IMAGE"
+          DIGEST_REF=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          echo "image=$DIGEST_REF" >> "$GITHUB_OUTPUT"
+
+  deploy-local:
+    name: Deploy to local Docker Desktop cluster
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_LOCAL_DEPLOY == 'true'
+    runs-on: [self-hosted, Windows, X64, secureship-local]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    concurrency:
+      group: secureship-local-deployment
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare Python and cluster tools
+        run: |
+          $env:PATH = "$env:SECURESHIP_LOCAL_TOOLS;$env:PATH"
+          python -m venv "$env:RUNNER_TEMP\secureship-venv"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP\secureship-venv\Scripts\python.exe" -m pip install --require-hashes -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Pull and deploy the approved image
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+          IMAGE: ${{ needs.publish.outputs.image }}
+        run: |
+          $env:PATH = "$env:SECURESHIP_LOCAL_TOOLS;$env:PATH"
+          $env:REGISTRY_TOKEN | docker login ghcr.io --username $env:REGISTRY_USER --password-stdin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+            docker pull $env:IMAGE
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:SECURESHIP_BOOTSTRAP_IMAGE = $env:IMAGE
+            & "$env:RUNNER_TEMP\secureship-venv\Scripts\python.exe" scripts/kube_setup.py
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            python scripts/deploy_local.py --image $env:IMAGE --pull
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            docker logout ghcr.io
+          }

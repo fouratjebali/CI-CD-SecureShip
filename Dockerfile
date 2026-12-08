@@ -1,6 +1,6 @@
 FROM python:3.11.18-slim-bookworm
 
-RUN useradd -m -u 1000 appuser
+RUN useradd -m -u 10001 appuser
 WORKDIR /app
 
 COPY requirements.txt .

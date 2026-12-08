@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
   labels:
     app: {{ .Release.Name }}
     version: {{ .Values.image.tag | quote }}
@@ -15,30 +16,35 @@ spec:
       labels:
         app: {{ .Release.Name }}
     spec:
+      automountServiceAccountToken: false
       securityContext:
         seccompProfile:
           type: RuntimeDefault
         runAsNonRoot: {{ .Values.securityContext.runAsNonRoot }}
         runAsUser: {{ .Values.securityContext.runAsUser }}
+        runAsGroup: {{ .Values.securityContext.runAsUser }}
+        fsGroup: {{ .Values.securityContext.runAsUser }}
       containers:
         - name: {{ .Release.Name }}
+          {{- if .Values.image.digest }}
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          {{- else }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - containerPort: 8000
           env:
             - name: VAULT_ADDR
               value: {{ .Values.vault.addr | quote }}
-            - name: VAULT_ROLE_ID
-              valueFrom:
-                secretKeyRef:
-                  name: vault-approle
-                  key: role-id
-            - name: VAULT_SECRET_ID
-              valueFrom:
-                secretKeyRef:
-                  name: vault-approle
-                  key: secret-id
+            - name: VAULT_ROLE_ID_FILE
+              value: /var/run/secureship-vault/role-id
+            - name: VAULT_SECRET_ID_FILE
+              value: /var/run/secureship-vault/secret-id
+          volumeMounts:
+            - name: vault-credentials
+              mountPath: /var/run/secureship-vault
+              readOnly: true
           resources:
             limits:
               cpu: {{ .Values.resources.limits.cpu | quote }}
@@ -63,3 +69,8 @@ spec:
               port: 8000
             initialDelaySeconds: 5
             periodSeconds: 10
+      volumes:
+        - name: vault-credentials
+          secret:
+            secretName: {{ .Values.vault.existingSecret }}
+            defaultMode: 0440

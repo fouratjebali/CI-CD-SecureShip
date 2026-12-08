@@ -62,6 +62,13 @@ def test_short_api_key_is_rejected(monkeypatch, secret_data):
         config.get_settings()
 
 
+def test_vault_credentials_can_be_mounted_as_files(monkeypatch, tmp_path):
+    path = tmp_path / "role-id"
+    path.write_text("mounted-role\n", encoding="utf-8")
+    monkeypatch.setenv("VAULT_ROLE_ID_FILE", str(path))
+    assert config._credential("VAULT_ROLE_ID") == "mounted-role"
+
+
 def test_startup_fails_when_vault_denies_access(monkeypatch):
     def denied():
         raise hvac.exceptions.Forbidden("Access denied")

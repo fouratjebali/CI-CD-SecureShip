@@ -1,0 +1,124 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: secureship
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: secureship-system
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: secureship-vault
+  namespace: secureship-system
+spec:
+  selector: {app: secureship-vault}
+  ports: [{port: 8200, targetPort: 8200}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: secureship-vault
+  namespace: secureship-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: secureship-vault}
+  template:
+    metadata:
+      labels: {app: secureship-vault}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: vault
+          image: hashicorp/vault:2.2.2
+          command: [vault]
+          args: [server, -dev, '-dev-listen-address=0.0.0.0:8200']
+          env:
+            - name: VAULT_DEV_ROOT_TOKEN_ID
+              valueFrom:
+                secretKeyRef: {name: secureship-platform, key: vault-token}
+          ports: [{containerPort: 8200}]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /v1/sys/health, port: 8200}
+            initialDelaySeconds: 3
+          livenessProbe:
+            httpGet: {path: /v1/sys/health, port: 8200}
+            initialDelaySeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: secureship-postgres
+  namespace: secureship-system
+spec:
+  selector: {app: secureship-postgres}
+  ports: [{port: 5432, targetPort: 5432}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: secureship-postgres
+  namespace: secureship-system
+spec:
+  serviceName: secureship-postgres
+  replicas: 1
+  selector:
+    matchLabels: {app: secureship-postgres}
+  template:
+    metadata:
+      labels: {app: secureship-postgres}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgres
+          image: postgres:17.7-alpine
+          env:
+            - {name: POSTGRES_USER, value: secureship}
+            - {name: POSTGRES_DB, value: tasks}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: secureship-platform, key: postgres-password}
+          ports: [{containerPort: 5432}]
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, secureship, -d, tasks]}
+            initialDelaySeconds: 3
+          livenessProbe:
+            exec: {command: [pg_isready, -U, secureship, -d, tasks]}
+            initialDelaySeconds: 15
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 1Gi}

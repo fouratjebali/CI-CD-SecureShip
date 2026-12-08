@@ -2,13 +2,14 @@ import os
 import hvac
 from sqlalchemy.engine import make_url
 from functools import lru_cache
+from pathlib import Path
 
 
 def _get_vault_client() -> hvac.Client:
     """Authenticate to Vault using AppRole and return an authenticated client."""
     vault_addr = os.environ.get("VAULT_ADDR", "http://localhost:8200")
-    role_id = os.environ.get("VAULT_ROLE_ID")
-    secret_id = os.environ.get("VAULT_SECRET_ID")
+    role_id = _credential("VAULT_ROLE_ID")
+    secret_id = _credential("VAULT_SECRET_ID")
 
     if not role_id or not secret_id:
         raise EnvironmentError(
@@ -26,6 +27,13 @@ def _get_vault_client() -> hvac.Client:
         raise RuntimeError("Vault authentication failed. Check your AppRole credentials.")
 
     return client
+
+
+def _credential(name):
+    path = os.environ.get(name + "_FILE")
+    if path:
+        return Path(path).read_text(encoding="utf-8").strip()
+    return os.environ.get(name)
 
 
 @lru_cache(maxsize=1)

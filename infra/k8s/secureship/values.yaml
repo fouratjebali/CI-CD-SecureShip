@@ -2,7 +2,8 @@ replicaCount: 2
 
 image:
   repository: secureship-app
-  tag: "1.0.0"         
+  tag: local
+  digest: ""
   pullPolicy: IfNotPresent
 
 service:
@@ -18,13 +19,12 @@ resources:
     memory: "128Mi"
 
 vault:
-  addr: "http://secureship-vault:8200"
-  roleId: ""      
-  secretId: ""
+  addr: "http://secureship-vault.secureship-system.svc.cluster.local:8200"
+  existingSecret: vault-approle
 
 securityContext:
   runAsNonRoot: true
-  runAsUser: 1000
+  runAsUser: 10001
   readOnlyRootFilesystem: true
   allowPrivilegeEscalation: false
   capabilities:

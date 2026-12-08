@@ -1,0 +1,56 @@
+"""Deploy a digest-pinned image to the dedicated local kind cluster."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from cluster_tools import chart_path, helm_command, kubectl_command
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--image", required=True, help="repository@sha256:digest")
+    parser.add_argument("--cluster", default="secureship")
+    parser.add_argument("--pull", action="store_true")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[a-z0-9./:_-]+@sha256:[a-f0-9]{64}", args.image):
+        parser.error("A repository pinned to a SHA-256 digest is required")
+    repository, digest = args.image.split("@", 1)
+    root = Path(__file__).resolve().parents[1]
+    os.chdir(root)
+    kubectl = [*kubectl_command(args.cluster), "-n", "secureship"]
+    helm = helm_command(args.cluster, "secureship")
+
+    def run(command, **kwargs):
+        return subprocess.run(command, text=True, check=True, **kwargs)
+
+    if args.pull:
+        run(["docker", "pull", args.image])
+    run(["kind", "load", "docker-image", args.image, "--name", args.cluster])
+    history = subprocess.run([*helm, "history", "secureship", "-o", "json"], text=True, capture_output=True)
+    previous = json.loads(history.stdout)[-1]["revision"] if history.returncode == 0 else None
+    run([
+        *helm, "upgrade", "--install", "secureship", chart_path(args.cluster, root / "infra/k8s/secureship"),
+        "--set-string", "image.repository=" + repository,
+        "--set-string", "image.digest=" + digest,
+        "--atomic", "--wait", "--timeout", "180s",
+    ])
+    try:
+        run([*kubectl, "rollout", "status", "deployment/secureship", "--timeout=180s"])
+        run([
+            *kubectl, "exec", "-i", "deployment/secureship", "--", "python", "-",
+        ], input=(root / "scripts/smoke_test.py").read_text())
+    except Exception:
+        if previous:
+            run([*helm, "rollback", "secureship", str(previous), "--wait", "--timeout", "180s"])
+        else:
+            run([*helm, "uninstall", "secureship"])
+        raise
+    print("Deployment healthy; authentication and PostgreSQL CRUD smoke checks passed.")
+
+
+if __name__ == "__main__":
+    main()
