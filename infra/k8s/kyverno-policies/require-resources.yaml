@@ -1,28 +1,29 @@
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
 metadata:
   name: require-resource-limits
-  annotations:
-    policies.kyverno.io/description: >
-      Every container must declare CPU and memory limits
-      to prevent noisy-neighbour resource exhaustion.
+  namespace: secureship
 spec:
-  validationFailureAction: Enforce
-  rules:
-    - name: check-resource-limits
-      match:
-        resources:
-          kinds: [Pod]
-          namespaces: [secureship]
-      validate:
-        message: "CPU and memory limits are required on all containers."
-        pattern:
-          spec:
-            containers:
-              - resources:
-                  limits:
-                    cpu: "?*"
-                    memory: "?*"
-                  requests:
-                    cpu: "?*"
-                    memory: "?*"
+  validationActions: [Deny]
+  failurePolicy: Fail
+  evaluation:
+    background: {enabled: false}
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets, daemonsets, jobs, cronjobs]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  variables:
+    - name: containers
+      expression: object.spec.containers + object.spec.?initContainers.orValue([])
+  validations:
+    - message: CPU and memory requests and limits are required for application and init containers.
+      expression: >-
+        variables.containers.all(c,
+          has(c.resources) && has(c.resources.limits) && has(c.resources.requests) &&
+          'cpu' in c.resources.limits && 'memory' in c.resources.limits &&
+          'cpu' in c.resources.requests && 'memory' in c.resources.requests)

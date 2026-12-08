@@ -36,6 +36,21 @@ def main():
             container.pop("resources")
             policy = "require-resource-limits"
         checks.append((name, bad, policy))
+    bad = copy.deepcopy(good)
+    bad["spec"]["containers"][0]["securityContext"]["runAsUser"] = 1000
+    checks.append(("container UID override", bad, "require-non-root"))
+    bad = copy.deepcopy(good)
+    source = bad["spec"]["containers"][0]
+    init = {"name": "init-check", "image": "python:latest", "resources": source["resources"], "securityContext": source["securityContext"]}
+    bad["spec"]["initContainers"] = [init]
+    checks.append(("init container image", bad, "disallow-latest-tag"))
+    bad = copy.deepcopy(good)
+    # Kubernetes fills missing requests from limits before admission. Remove
+    # both CPU entries so defaulting cannot make this workload valid.
+    resources = bad["spec"]["containers"][0]["resources"]
+    resources["requests"].pop("cpu")
+    resources["limits"].pop("cpu")
+    checks.append(("missing CPU budget", bad, "require-resource-limits"))
     for name, pod, expected_policy in checks:
         result = subprocess.run([*kubectl, "apply", "--dry-run=server", "-f", "-"], input=json.dumps(pod), text=True, capture_output=True)
         if expected_policy is None:

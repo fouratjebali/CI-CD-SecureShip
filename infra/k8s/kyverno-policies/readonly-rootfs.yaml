@@ -1,23 +1,28 @@
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
 metadata:
   name: require-readonly-rootfs
-  annotations:
-    policies.kyverno.io/description: >
-      Forces read-only root filesystem on all containers,
-      preventing attackers from writing malicious files.
+  namespace: secureship
 spec:
-  validationFailureAction: Enforce
-  rules:
-    - name: check-readonly-rootfs
-      match:
-        resources:
-          kinds: [Pod]
-          namespaces: [secureship]
-      validate:
-        message: "readOnlyRootFilesystem must be true."
-        pattern:
-          spec:
-            containers:
-              - securityContext:
-                  readOnlyRootFilesystem: true
+  validationActions: [Deny]
+  failurePolicy: Fail
+  evaluation:
+    background: {enabled: false}
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets, daemonsets, jobs, cronjobs]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  variables:
+    - name: containers
+      expression: object.spec.containers + object.spec.?initContainers.orValue([]) + object.spec.?ephemeralContainers.orValue([])
+  validations:
+    - message: All containers must use readOnlyRootFilesystem=true.
+      expression: >-
+        variables.containers.all(c,
+          has(c.securityContext) && has(c.securityContext.readOnlyRootFilesystem) &&
+          c.securityContext.readOnlyRootFilesystem)

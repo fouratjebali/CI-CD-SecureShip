@@ -1,23 +1,32 @@
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
 metadata:
   name: require-non-root
-  annotations:
-    policies.kyverno.io/description: >
-      Blocks any pod that runs as root (uid 0).
-      All SecureShip containers must run as uid >= 1000.
+  namespace: secureship
 spec:
-  validationFailureAction: Enforce
-  rules:
-    - name: check-non-root
-      match:
-        resources:
-          kinds: [Pod]
-          namespaces: [secureship]
-      validate:
-        message: "Running as root is not allowed. Set runAsNonRoot: true."
-        pattern:
-          spec:
-            securityContext:
-              runAsNonRoot: true
-              runAsUser: ">=10000"
+  validationActions: [Deny]
+  failurePolicy: Fail
+  evaluation:
+    background: {enabled: false}
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets, daemonsets, jobs, cronjobs]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  variables:
+    - name: containers
+      expression: object.spec.containers + object.spec.?initContainers.orValue([]) + object.spec.?ephemeralContainers.orValue([])
+  validations:
+    - message: Pods must run as non-root with UID >= 10000, without container overrides below this UID.
+      expression: >-
+        has(object.spec.securityContext) &&
+        has(object.spec.securityContext.runAsNonRoot) && object.spec.securityContext.runAsNonRoot &&
+        has(object.spec.securityContext.runAsUser) && object.spec.securityContext.runAsUser >= 10000 &&
+        variables.containers.all(c,
+          !has(c.securityContext) ||
+          ((!has(c.securityContext.runAsNonRoot) || c.securityContext.runAsNonRoot) &&
+           (!has(c.securityContext.runAsUser) || c.securityContext.runAsUser >= 10000)))
