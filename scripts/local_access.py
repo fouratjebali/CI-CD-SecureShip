@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -11,7 +12,7 @@ def main():
     parser.add_argument("--cluster", default="secureship")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    config = root / ".tools/local-access.conf"
+    config = Path(os.environ.get("SECURESHIP_LOCAL_TOOLS", root / ".tools")) / "local-access.conf"
     config.parent.mkdir(exist_ok=True)
     node = json.loads(subprocess.check_output(["docker", "inspect", args.cluster + "-control-plane"], text=True))[0]
     address = node["NetworkSettings"]["Networks"]["kind"]["IPAddress"]
