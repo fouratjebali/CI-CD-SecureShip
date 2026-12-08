@@ -70,7 +70,9 @@ Construire l'image avec `docker build --provenance=false --sbom=false -t secures
 python scripts/deploy_local.py --image secureship-app@sha256:<digest>
 python scripts/install_observability.py
 python scripts/verify_policies.py
+python scripts/verify_runtime.py
 python scripts/local_access.py
+python scripts/verify_monitoring.py
 ```
 
 | Service | Adresse locale | Accès |

@@ -11,6 +11,18 @@ kubeProxy:
   enabled: false
 grafana:
   defaultDashboardsEnabled: false
+  grafana.ini:
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+    plugins:
+      preinstall_disabled: true
+  extraConfigmapMounts:
+    - name: trusted-ca
+      configMap: secureship-trusted-ca
+      mountPath: /etc/ssl/certs/ca-certificates.crt
+      subPath: ca.pem
+      readOnly: true
   admin:
     existingSecret: grafana-admin
     userKey: admin-user

@@ -13,6 +13,7 @@ RUN --mount=type=secret,id=pip_ca,target=/run/secrets/pip-ca.pem \
     pip --python /opt/venv install --no-cache-dir --require-hashes -r requirements.txt
 
 FROM base AS runtime
+LABEL org.opencontainers.image.source="https://github.com/fouratjebali/CI-CD-SecureShip"
 RUN python -m pip uninstall -y pip setuptools wheel \
     && rm -rf /usr/local/lib/python3.11/ensurepip \
     && useradd -m -u 10001 appuser \

@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--image", required=True, help="repository@sha256:digest")
     parser.add_argument("--cluster", default="secureship")
     parser.add_argument("--pull", action="store_true")
+    parser.add_argument("--source-image", help="Locally loaded artifact whose manifest must match --image")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9./:_-]+@sha256:[a-f0-9]{64}", args.image):
         parser.error("A repository pinned to a SHA-256 digest is required")
@@ -32,7 +33,7 @@ def main():
     # Docker save drops repository names for a digest-only reference. Give the
     # archive a temporary tag, then restore the verified digest alias in kind.
     import_tag = "secureship-deploy:" + digest.split(":")[1][:16]
-    run(["docker", "tag", args.image, import_tag])
+    run(["docker", "tag", args.source_image or args.image, import_tag])
     run(["kind", "load", "docker-image", import_tag, "--name", args.cluster])
     node = args.cluster + "-control-plane"
     references = run(["docker", "exec", node, "ctr", "-n", "k8s.io", "images", "list"], capture_output=True).stdout

@@ -18,3 +18,4 @@ reports/*.pdf
 coverage.xml
 reports/
 .ruff_cache/
+secureship-image.tar
