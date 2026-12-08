@@ -16,7 +16,10 @@ def _get_vault_client() -> hvac.Client:
             "Never hardcode secrets — fetch them from Vault."
         )
 
-    client = hvac.Client(url=vault_addr)
+    client = hvac.Client(
+        url=vault_addr, timeout=5,
+        verify=os.environ.get("VAULT_CACERT", True),
+    )
     client.auth.approle.login(role_id=role_id, secret_id=secret_id)
 
     if not client.is_authenticated():
@@ -31,10 +34,10 @@ def _load_secrets() -> dict:
     client = _get_vault_client()
 
     db_secret = client.secrets.kv.v2.read_secret_version(
-        path="secureship/db", mount_point="secret"
+        path="secureship/db", mount_point="secret", raise_on_deleted_version=True
     )
     app_secret = client.secrets.kv.v2.read_secret_version(
-        path="secureship/app", mount_point="secret"
+        path="secureship/app", mount_point="secret", raise_on_deleted_version=True
     )
 
     return {
@@ -53,9 +56,9 @@ class Settings:
             self.DATABASE_URL = make_url(self.DATABASE_URL).set(
                 host=os.environ["DATABASE_HOST"]
             ).render_as_string(hide_password=False)
-        self.SECRET_KEY: str = secrets["app"]["secret_key"]
-        self.JWT_ALGORITHM: str = secrets["app"]["jwt_algorithm"]
-        self.JWT_EXPIRE_MINUTES: int = int(secrets["app"]["jwt_expire_minutes"])
+        self.API_KEY: str = secrets["app"]["api_key"]
+        if len(self.API_KEY) < 32:
+            raise ValueError("Vault API key must contain at least 32 characters")
 
     def __repr__(self):
         return "Settings(secrets=<redacted>)"

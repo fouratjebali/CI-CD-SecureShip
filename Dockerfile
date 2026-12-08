@@ -1,10 +1,12 @@
-FROM python:3.11-slim-bookworm
+FROM python:3.11.18-slim-bookworm
 
 RUN useradd -m -u 1000 appuser
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN --mount=type=secret,id=pip_ca,target=/run/secrets/pip-ca.pem \
+    if [ -f /run/secrets/pip-ca.pem ]; then export PIP_CERT=/run/secrets/pip-ca.pem; fi; \
+    pip install --no-cache-dir --require-hashes -r requirements.txt
 
 COPY app/ ./app/
 RUN mkdir -p /data && chown appuser:appuser /data

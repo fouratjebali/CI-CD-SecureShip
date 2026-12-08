@@ -1,12 +1,13 @@
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, ConfigDict, Field
 
-class Task(BaseModel):
-    id: Optional[int] = None
-    title: str
-    description: Optional[str] = ""
-    done: bool = False
 
 class TaskCreate(BaseModel):
-    title: str
-    description: Optional[str] = ""
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=5000)
+
+
+class Task(TaskCreate):
+    id: int
+    done: bool = False

@@ -9,9 +9,7 @@ def bootstrap(client, database_url):
     for path, data in {
         "secureship/db": {"url": database_url},
         "secureship/app": {
-            "secret_key": secrets.token_hex(32),
-            "jwt_algorithm": "HS256",
-            "jwt_expire_minutes": "30",
+            "api_key": secrets.token_urlsafe(32),
         },
     }.items():
         client.secrets.kv.v2.create_or_update_secret(path=path, secret=data)

@@ -39,6 +39,9 @@ def main():
     ).render_as_string(hide_password=False)
     credentials = bootstrap(client, database_url)
     credentials["VAULT_ADDR"] = client.url
+    credentials["SECURESHIP_API_KEY"] = client.secrets.kv.v2.read_secret_version(
+        path="secureship/app", raise_on_deleted_version=True,
+    )["data"]["data"]["api_key"]
     for key, value in credentials.items():
         set_key(str(env_file), key, value)
     print("Vault and PostgreSQL ready. Credentials saved in the ignored .env file.")

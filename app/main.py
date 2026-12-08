@@ -1,11 +1,12 @@
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query
 
 from app import database
 from app.config import get_settings
 from app.models import Task, TaskCreate
+from app.security import require_api_key
 
 
 load_dotenv()
@@ -19,6 +20,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="SecureShip Task API", lifespan=lifespan)
+router = APIRouter(prefix="/tasks", dependencies=[Depends(require_api_key)])
 
 
 @app.get("/")
@@ -35,39 +37,42 @@ def ready():
     return {"status": "ready"}
 
 
-@app.get("/tasks", response_model=list[Task])
+@router.get("", response_model=list[Task])
 def list_tasks():
     return database.list_tasks()
 
 
-@app.post("/tasks", status_code=201, response_model=Task)
+@router.post("", status_code=201, response_model=Task)
 def create_task(task: TaskCreate):
     return database.create_task(task.title, task.description)
 
 
-@app.get("/tasks/search", response_model=list[Task])
-def search_task(title: str):
+@router.get("/search", response_model=list[Task])
+def search_task(title: str = Query(min_length=1, max_length=200)):
     return database.get_task_by_title_safe(title)
 
 
-@app.get("/tasks/{task_id}", response_model=Task)
-def get_task(task_id: int):
+@router.get("/{task_id}", response_model=Task)
+def get_task(task_id: int = Path(gt=0)):
     task = database.get_task(task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
 
 
-@app.put("/tasks/{task_id}/done", response_model=Task)
-def complete_task(task_id: int):
+@router.put("/{task_id}/done", response_model=Task)
+def complete_task(task_id: int = Path(gt=0)):
     task = database.complete_task(task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
 
 
-@app.delete("/tasks/{task_id}")
-def delete_task(task_id: int):
+@router.delete("/{task_id}")
+def delete_task(task_id: int = Path(gt=0)):
     if not database.delete_task(task_id):
         raise HTTPException(status_code=404, detail="Task not found")
     return {"message": "Task deleted"}
+
+
+app.include_router(router)
