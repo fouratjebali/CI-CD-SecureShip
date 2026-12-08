@@ -1,4 +1,4 @@
-FROM python:3.11.18-slim-bookworm AS base
+FROM python:3.15.2-slim-bookworm AS base
 
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
