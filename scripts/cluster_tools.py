@@ -46,6 +46,6 @@ def helm_command(cluster, namespace):
 def chart_path(cluster, source):
     if not in_node():
         return str(source)
-    destination = "/tmp/secureship-chart-" + uuid.uuid4().hex
+    destination = "/opt/secureship-chart-" + uuid.uuid4().hex
     subprocess.run(["docker", "cp", str(source), cluster + "-control-plane:" + destination], check=True)
     return destination

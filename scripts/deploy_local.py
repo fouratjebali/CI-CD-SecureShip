@@ -29,7 +29,18 @@ def main():
 
     if args.pull:
         run(["docker", "pull", args.image])
-    run(["kind", "load", "docker-image", args.image, "--name", args.cluster])
+    # Docker save drops repository names for a digest-only reference. Give the
+    # archive a temporary tag, then restore the verified digest alias in kind.
+    import_tag = "secureship-deploy:" + digest.split(":")[1][:16]
+    run(["docker", "tag", args.image, import_tag])
+    run(["kind", "load", "docker-image", import_tag, "--name", args.cluster])
+    node = args.cluster + "-control-plane"
+    references = run(["docker", "exec", node, "ctr", "-n", "k8s.io", "images", "list"], capture_output=True).stdout
+    imported = next(line.split() for line in references.splitlines() if line.startswith("docker.io/library/" + import_tag + " "))
+    if imported[2] != digest:
+        raise RuntimeError("Imported image digest differs from the approved image")
+    canonical_repository = repository if "/" in repository else "docker.io/library/" + repository
+    run(["docker", "exec", node, "ctr", "-n", "k8s.io", "images", "tag", "--force", imported[0], canonical_repository + "@" + digest])
     history = subprocess.run([*helm, "history", "secureship", "-o", "json"], text=True, capture_output=True)
     previous = json.loads(history.stdout)[-1]["revision"] if history.returncode == 0 else None
     run([
